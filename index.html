@@ -4,6 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>チューリングパターン（Gray-Scott モデル）</title>
+  <!--
+    defer：HTML の読み込みと並行してダウンロードし、HTML を読み終えてから書いた順に実行する。
+    ES モジュール（type="module"）は file:// で開くと読み込めないので、通常のスクリプトにしている。
+  -->
+  <script defer src="sim.js"></script>
+  <script defer src="render.js"></script>
+  <script defer src="main.js"></script>
   <style>
     body {
       margin: 0;
@@ -112,9 +119,5 @@
     </div>
   </div>
 
-  <!-- file:// で開いても動くよう、ES モジュールではなく通常のスクリプトとして順に読み込む -->
-  <script src="sim.js"></script>
-  <script src="render.js"></script>
-  <script src="main.js"></script>
 </body>
 </html>
