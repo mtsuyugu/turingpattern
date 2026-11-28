@@ -23,24 +23,36 @@
       flex-wrap: wrap;
     }
     #view {
-      width: 512px;
-      height: 512px;
+      /* 最大 512px。画面が狭いときは画面幅に合わせて縮め、縦横比 1:1 を保つ */
+      width: min(512px, 100%);
+      height: auto;
+      aspect-ratio: 1 / 1;
+      align-self: flex-start; /* 横並びのとき、パネルの高さに合わせて縦に伸びないようにする */
+      display: block;
       background: #000;
       cursor: crosshair;
-      touch-action: none;
+      touch-action: none; /* キャンバス上で指を動かしてもページがスクロールしないようにする */
     }
     #panel {
       width: 320px;
+      max-width: 100%;
       display: flex;
       flex-direction: column;
       gap: 10px;
     }
+    /* スマートフォンなど狭い画面：余白を詰め、操作パネルを幅いっぱいにする */
+    @media (max-width: 600px) {
+      body { padding: 12px; gap: 12px; }
+      #panel { width: 100%; }
+    }
     h1 { font-size: 18px; margin: 0 0 4px; }
-    fieldset { border: 1px solid #444; padding: 8px 10px; }
+    /* fieldset は既定で中身より狭くならない（min-width: min-content）ので、狭い画面で縮めるために 0 にする */
+    fieldset { border: 1px solid #444; padding: 8px 10px; min-width: 0; }
     legend { color: #aaa; font-size: 13px; }
+    input[type="range"] { width: 100%; min-width: 0; margin: 0; }
     label {
       display: grid;
-      grid-template-columns: 90px 1fr 60px;
+      grid-template-columns: 90px minmax(0, 1fr) 52px;
       align-items: center;
       gap: 6px;
       font-size: 13px;
