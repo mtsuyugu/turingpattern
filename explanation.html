@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>チューリングパターン入門 ― 反応拡散で模様が生まれるしくみ</title>
+  <style>
+    :root {
+      --bg: #fdfdfb; --fg: #222; --muted: #666; --rule: #ddd; --code: #f2f1ec;
+      --act: #2f74d0; --inh: #e5642f; --axis: #b8b8b0; --link: #2f74d0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1b1b1a; --fg: #e6e6e3; --muted: #a0a09a; --rule: #3a3a38; --code: #262624;
+        --act: #6aa3f0; --inh: #f08a5d; --axis: #6a6a66; --link: #8ab8ff;
+      }
+    }
+    body {
+      margin: 0; background: var(--bg); color: var(--fg);
+      font-family: system-ui, "Hiragino Sans", "Yu Gothic UI", sans-serif;
+      line-height: 1.8;
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 20px 80px; }
+    h1 { font-size: 26px; line-height: 1.4; margin: 0 0 4px; }
+    h2 { font-size: 20px; margin: 48px 0 12px; padding-bottom: 4px; border-bottom: 1px solid var(--rule); }
+    .byline { color: var(--muted); font-size: 14px; }
+    a { color: var(--link); }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 12px 0; }
+    th, td { border: 1px solid var(--rule); padding: 6px 10px; text-align: left; vertical-align: top; }
+    th { background: var(--code); }
+    td.num { font-variant-numeric: tabular-nums; }
+    code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 0.92em; }
+    /* <math> 自体に display を指定すると数式レイアウトが壊れるので、外側の div で余白と大きさを調整する */
+    .math { margin: 16px 0; font-size: 1.2em; }
+    td.term { white-space: nowrap; }
+    td.term math { font-size: 1.1em; }
+    figure { margin: 20px 0; }
+    figure svg { width: 100%; height: auto; display: block; }
+    figcaption { color: var(--muted); font-size: 13px; text-align: center; margin-top: 4px; }
+    ul.check { list-style: none; padding-left: 0; }
+    ul.check li::before { content: "☐ "; color: var(--muted); }
+    nav.toc { font-size: 14px; background: var(--code); padding: 10px 16px; border-radius: 8px; margin-top: 20px; }
+    nav.toc ol { margin: 4px 0; padding-left: 20px; }
+    .question { border-left: 4px solid var(--act); padding: 4px 12px; margin: 16px 0; font-weight: 600; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>チューリングパターン入門 ― 反応拡散で模様が生まれるしくみ</h1>
+  <div class="byline">2026-11-28 ／ サンプル：<a href="index.html">index.html</a></div>
+
+  <p>この資料は、チューリングパターンを初めて学ぶ人が上から順に読むことで、次の3つを説明できるようになることを目標にしています。前提は、偏微分の記号とテイラー展開がわかる程度の大学初年級の数学です。</p>
+  <ol>
+    <li>ほぼ一様な状態から、なぜ決まった間隔の模様が自然に生まれるのか</li>
+    <li>代表的な Gray-Scott モデルの式で、各項が何をしているのか</li>
+    <li>サンプル（index.html）でパラメータを動かしたとき、何が起きているのか</li>
+  </ol>
+
+  <nav class="toc">
+    <ol>
+      <li><a href="#s1">チューリングパターンとは</a></li>
+      <li><a href="#s2">道具の準備：濃度・反応・拡散</a></li>
+      <li><a href="#s3">考え方：活性因子と抑制因子</a></li>
+      <li><a href="#s4">Gray-Scott モデル：考え方を式にする</a></li>
+      <li><a href="#s5">計算機で解く</a></li>
+      <li><a href="#s6">F と k で模様が変わる</a></li>
+      <li><a href="#s7">サンプルで確かめる</a></li>
+      <li><a href="#s8">研究の歴史</a></li>
+      <li><a href="#s9">参考文献</a></li>
+    </ol>
+  </nav>
+
+  <!-- ===================================================== -->
+  <h2 id="s1">1. チューリングパターンとは</h2>
+  <p>動物の体表には、決まった間隔で並ぶ斑点や縞がよく見られます。ヒョウの斑点、シマウマの縞、熱帯魚タテジマキンチャクダイの縞などです。この資料では、こうした空間的なくり返しの構造を「模様」と呼びます（英語の pattern）。</p>
+  <p>不思議なのは、体表の細胞は最初はほぼ同じ状態で、どこを縞にしてどこを地にするかの設計図を持っていない点です。しかもタテジマキンチャクダイでは、体が大きくなると縞の間に新しい縞が割り込み、縞の間隔がほぼ一定に保たれます。</p>
+  <p class="question">この資料の問い：ほぼ一様な状態から、どうして決まった間隔の模様が自然に生まれるのか。</p>
+  <p>1952年、数学者アラン・チューリングはこの問いに、「2種類の物質が反応し、拡散するだけで、一様な状態が自然に崩れて模様ができる」という答えを示しました。こうしてできる模様をチューリングパターンと呼びます。「反応」と「拡散」が正確に何を指すかは、2節で説明します。</p>
+  <p>以下では、この答えを次の順に組み立てます。</p>
+  <ol>
+    <li>道具の準備：濃度・反応・拡散とは何か（2節）</li>
+    <li>模様が生まれる考え方：活性因子と抑制因子（3節）</li>
+    <li>その考え方を具体的な式にした Gray-Scott モデル（4節）</li>
+    <li>式を計算機で解く方法（5節）</li>
+    <li>パラメータと模様の関係（6節）、サンプルでの確認（7節）</li>
+  </ol>
+  <p>研究の歴史は、用語がそろったあとの8節でまとめます。</p>
+
+  <!-- ===================================================== -->
+  <h2 id="s2">2. 道具の準備：濃度・反応・拡散</h2>
+  <p>模様を数式で扱うために、平面上の各点 (x, y)、各時刻 t における物質の濃さ（単位体積あたりの量）を、濃度 c(x, y, t) で表します。濃度の高い場所と低い場所の並び方が、そのまま模様です。濃度を変える働きには、反応と拡散の2種類があります。</p>
+  <p><strong>反応</strong>は、その点にある物質どうしが反応して、物質が増えたり減ったり、別の物質に変わったりする働きです。増減の速さはその点の濃度だけで決まり、周りの点とは関係しません。式では濃度の関数 f(c) で書き、これを反応項と呼びます。</p>
+  <p><strong>拡散</strong>は、物質が濃度の高いところから低いところへ、ひとりでに広がる働きです。水に落としたインクが、かき混ぜなくても広がるのがその例です。拡散では、隣り合う場所の間を、濃度の差に比例した量の物質が濃い方から薄い方へ移ります（フィックの法則）。この決まりから、ある点の濃度がどう変わるかを式にします。</p>
+  <p>まず x 方向の1本の直線上だけで考え、y を固定して c を x だけの関数 c(x) と書きます。間隔 h で並んだ3点 x − h、x、x + h を考えると、点 x には右隣から c(x + h) − c(x) に比例する量が、左隣から c(x − h) − c(x) に比例する量が流れ込みます（差が負なら流れ出します）。2つを足すと、点 x の濃度が変わる速さは次の量に比例します。</p>
+  <div class="math">
+    <math display="block">
+      <mi>c</mi><mo stretchy="false">(</mo><mi>x</mi><mo>+</mo><mi>h</mi><mo stretchy="false">)</mo>
+      <mo>+</mo><mi>c</mi><mo stretchy="false">(</mo><mi>x</mi><mo>−</mo><mi>h</mi><mo stretchy="false">)</mo>
+      <mo>−</mo><mn>2</mn><mi>c</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo>
+      <mo>=</mo>
+      <mn>2</mn>
+      <mrow>
+        <mo>(</mo>
+        <mfrac>
+          <mrow><mi>c</mi><mo stretchy="false">(</mo><mi>x</mi><mo>+</mo><mi>h</mi><mo stretchy="false">)</mo><mo>+</mo><mi>c</mi><mo stretchy="false">(</mo><mi>x</mi><mo>−</mo><mi>h</mi><mo stretchy="false">)</mo></mrow>
+          <mn>2</mn>
+        </mfrac>
+        <mo>−</mo><mi>c</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo>
+        <mo>)</mo>
+      </mrow>
+    </math>
+  </div>
+  <p>かっこの中は「左右2点の平均 − その点の値」です。周りより低い点ではこれが正になって濃度が上がり、高い点では負になって下がります。</p>
+  <p>この量は、h を小さくすると2階微分で表せます。左右の点の値をテイラー展開して足すと、1階微分や3階微分のような奇数次の項は符号が逆なので打ち消し合い、次の式が残ります（最後の項は h⁴ に比例する、さらに小さな項をまとめたものです）。</p>
+  <div class="math">
+    <math display="block">
+      <mi>c</mi><mo stretchy="false">(</mo><mi>x</mi><mo>+</mo><mi>h</mi><mo stretchy="false">)</mo>
+      <mo>+</mo><mi>c</mi><mo stretchy="false">(</mo><mi>x</mi><mo>−</mo><mi>h</mi><mo stretchy="false">)</mo>
+      <mo>−</mo><mn>2</mn><mi>c</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo>
+      <mo>=</mo><msup><mi>h</mi><mn>2</mn></msup>
+      <mfrac><mrow><msup><mo>∂</mo><mn>2</mn></msup><mi>c</mi></mrow><mrow><mo>∂</mo><msup><mi>x</mi><mn>2</mn></msup></mrow></mfrac>
+      <mo>+</mo><mo stretchy="false">(</mo><msup><mi>h</mi><mn>4</mn></msup><mtext>&#x2009;に比例する項</mtext><mo stretchy="false">)</mo>
+    </math>
+  </div>
+  <p>平面では y 方向からも同じように流れ込むので、2つの方向の2階微分の和 ∂²c/∂x² + ∂²c/∂y² が濃度の変化を決めます。この和をとる演算子 ∂²/∂x² + ∂²/∂y² をラプラシアンと呼び、∇² と書きます。∇²c は、c にラプラシアンを作用させたものです。上の式を x、y の両方向について足すと、次の関係が得られます。</p>
+  <div class="math">
+    <math display="block">
+      <msup><mi mathvariant="normal">∇</mi><mn>2</mn></msup><mi>c</mi>
+      <mo>≈</mo>
+      <mfrac><mn>4</mn><msup><mi>h</mi><mn>2</mn></msup></mfrac>
+      <mrow>
+        <mo>(</mo>
+        <mtext>上下左右 4 点の平均</mtext>
+        <mo>−</mo><mi>c</mi><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false">)</mo>
+        <mo>)</mo>
+      </mrow>
+    </math>
+  </div>
+  <p>つまり ∇²c は「すぐ周りの平均 − その点の濃度」に比例する量で、拡散による濃度の変化の速さはこれに比例します。比例係数を D と書くと、拡散の式は次のようになります。</p>
+  <div class="math">
+    <math display="block">
+      <mfrac><mrow><mo>∂</mo><mi>c</mi></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac>
+      <mo>=</mo><mi>D</mi><msup><mi mathvariant="normal">∇</mi><mn>2</mn></msup><mi>c</mi>
+    </math>
+  </div>
+  <p>D は拡散係数で、物質ごとに決まる広がりやすさです。この式は、周りより低い点で濃度が上がり、高い点で下がること、つまり山を削り谷を埋めて濃度を平らにならす働きを表しています。</p>
+  <p>拡散がどこまで届くかの目安には、拡散長を使います。D の単位は（長さ）² ÷（時間）なので、時間 τ と組み合わせて長さの単位になる量は √(Dτ) です。実際、時間 τ の間に物質が広がる距離はおよそ √(Dτ) になります。D が4倍になると、同じ時間に広がる距離は2倍になります。この「どこまで届くか」が3節で効いてきます。</p>
+  <table>
+    <thead><tr><th></th><th>反応</th><th>拡散</th></tr></thead>
+    <tbody>
+      <tr><th>何が起きるか</th><td>その場で物質が増える・減る・別の物質に変わる</td><td>濃度の高いところから低いところへ広がる</td></tr>
+      <tr><th>何で決まるか</th><td>その点の濃度だけ</td><td>周りとの濃度の差</td></tr>
+      <tr><th>身近な例</th><td>鉄がさびる、パン生地が発酵する</td><td>水に落としたインクが広がる</td></tr>
+      <tr><th>式では</th><td>反応項 f(c)</td><td>拡散項 D∇²c</td></tr>
+    </tbody>
+  </table>
+  <p>2つの働きを足し合わせたのが、反応拡散方程式です。</p>
+  <div class="math">
+    <math display="block">
+      <mfrac><mrow><mo>∂</mo><mi>c</mi></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac>
+      <mo>=</mo><mi>f</mi><mo stretchy="false">(</mo><mi>c</mi><mo stretchy="false">)</mo>
+      <mo>+</mo><mi>D</mi><msup><mi mathvariant="normal">∇</mi><mn>2</mn></msup><mi>c</mi>
+    </math>
+  </div>
+  <p>チューリングパターンでは物質を2種類使い、それぞれの濃度について、この形の式を1本ずつ立てます。2種類の物質の濃度を u、v、拡散係数を D<sub>u</sub>、D<sub>v</sub> とすると、次の形になります。</p>
+  <div class="math">
+    <math display="block">
+      <mfrac><mrow><mo>∂</mo><mi>u</mi></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac>
+      <mo>=</mo><mi>f</mi><mo stretchy="false">(</mo><mi>u</mi><mo>,</mo><mi>v</mi><mo stretchy="false">)</mo>
+      <mo>+</mo><msub><mi>D</mi><mi>u</mi></msub><msup><mi mathvariant="normal">∇</mi><mn>2</mn></msup><mi>u</mi>
+      <mspace width="2em"/>
+      <mfrac><mrow><mo>∂</mo><mi>v</mi></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac>
+      <mo>=</mo><mi>g</mi><mo stretchy="false">(</mo><mi>u</mi><mo>,</mo><mi>v</mi><mo stretchy="false">)</mo>
+      <mo>+</mo><msub><mi>D</mi><mi>v</mi></msub><msup><mi mathvariant="normal">∇</mi><mn>2</mn></msup><mi>v</mi>
+    </math>
+  </div>
+  <p>反応項 f、g はどちらも u と v の両方を含むので、2本の式は互いに絡み合っています。</p>
+  <p>ここで疑問が生まれます。拡散は濃度を平らにする働きでした。反応は各点で独立に進むので、離れた場所どうしの関係、つまり模様の「間隔」を決める仕組みを持ちません。この2つを組み合わせると、なぜ山と谷の並ぶ模様が生まれるのでしょうか。これが次の節の主題です。</p>
+
+  <!-- ===================================================== -->
+  <h2 id="s3">3. 考え方：活性因子と抑制因子</h2>
+  <p>答えの鍵は、役割の違う2種類の物質を組み合わせることです。</p>
+  <ul>
+    <li><strong>活性因子</strong>：自分自身の生成を促す（自己増殖する）。同時に抑制因子を生み出す。拡散は遅い</li>
+    <li><strong>抑制因子</strong>：活性因子の増加を妨げる。拡散は速い</li>
+  </ul>
+  <p>この2つは特定の物質の名前ではなく、役割の名前です。どんな物質や現象がこの役割を担うかはモデルによって違い、4節ではその具体例を見ます。</p>
+
+  <figure>
+    <svg viewBox="0 0 760 300" role="img" aria-label="近くで増やし、遠くで抑える" font-size="13">
+      <defs>
+        <marker id="mech-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M0 0L10 5L0 10z" fill="var(--axis)"/>
+        </marker>
+      </defs>
+      <text x="24" y="30" font-size="15" font-weight="600" fill="var(--fg)">近くで増やし、遠くで抑える：拡散の速さの差が模様を作る</text>
+      <text x="24" y="64" font-size="11.5" fill="var(--muted)">① 反応のつながり</text>
+      <text x="410" y="64" font-size="11.5" fill="var(--muted)">② 活性因子の山が1つできたときの濃度（断面）</text>
+
+      <g fill="none" stroke="var(--axis)" stroke-width="1.25">
+        <path d="M75 132C75 90 125 90 125 132" marker-end="url(#mech-arrow)"/>
+        <path d="M170 148H218" marker-end="url(#mech-arrow)"/>
+        <path d="M220 172H180"/>
+        <line x1="180" y1="164" x2="180" y2="180" stroke-width="2"/>
+      </g>
+      <rect x="30" y="132" width="140" height="56" rx="8" fill="var(--act)" fill-opacity="0.12" stroke="var(--act)" stroke-width="2"/>
+      <text x="100" y="156" text-anchor="middle" font-weight="600" fill="var(--fg)">活性因子</text>
+      <text x="100" y="175" text-anchor="middle" font-size="11.5" fill="var(--muted)">拡散が遅い</text>
+      <rect x="220" y="132" width="140" height="56" rx="8" fill="var(--inh)" fill-opacity="0.12" stroke="var(--inh)" stroke-width="2"/>
+      <text x="290" y="156" text-anchor="middle" font-weight="600" fill="var(--fg)">抑制因子</text>
+      <text x="290" y="175" text-anchor="middle" font-size="11.5" fill="var(--muted)">拡散が速い</text>
+      <text x="100" y="88" text-anchor="middle" font-size="11.5" fill="var(--muted)">自分を増やす</text>
+      <text x="195" y="140" text-anchor="middle" font-size="11.5" fill="var(--muted)">作る</text>
+      <text x="195" y="198" text-anchor="middle" font-size="11.5" fill="var(--muted)">抑える</text>
+      <text x="24" y="228" font-size="11.5" fill="var(--muted)">4節の Gray-Scott では V が活性因子、</text>
+      <text x="24" y="244" font-size="11.5" fill="var(--muted)">基質 U の不足が抑制因子の役</text>
+
+      <line x1="410" y1="230" x2="730" y2="230" stroke="var(--axis)" stroke-width="1.25"/>
+      <path id="curve-inh" fill="none" stroke="var(--inh)" stroke-width="2"/>
+      <path id="curve-act" fill="none" stroke="var(--act)" stroke-width="2"/>
+      <text x="588" y="112" font-weight="600" fill="var(--fg)">活性因子</text>
+      <text x="480" y="196" text-anchor="end" font-weight="600" fill="var(--fg)">抑制因子</text>
+      <text x="730" y="220" text-anchor="end" font-size="11.5" fill="var(--muted)">位置</text>
+      <text x="570" y="250" text-anchor="middle" font-size="11.5" fill="var(--fg)">活性化</text>
+      <text x="460" y="250" text-anchor="middle" font-size="11.5" fill="var(--muted)">抑制</text>
+      <text x="680" y="250" text-anchor="middle" font-size="11.5" fill="var(--muted)">抑制</text>
+      <text x="24" y="284" fill="var(--fg)">抑制因子が速く広がるので、山のすぐ周りでは次の山が育たず、山が一定の間隔で並ぶ。</text>
+    </svg>
+    <figcaption>活性因子と抑制因子 · 反応のつながり（左）と模様の断面の濃度（右）</figcaption>
+  </figure>
+
+  <p>図の左は2つの因子の反応の関係、右は模様を1本の直線で切った断面での濃度です。</p>
+  <p>ほぼ一様な状態のどこかで、活性因子の濃度が偶然のゆらぎでわずかに高くなったとします。何が起きるかを順に追います。</p>
+  <ol>
+    <li>その場所で活性因子が自己増殖し、濃度の山が育つ</li>
+    <li>山では抑制因子も生み出される</li>
+    <li>抑制因子は拡散が速いので、山の外側の広い範囲まで届く。活性因子は拡散が遅いので、山の近くにとどまる</li>
+    <li>山のすぐ外側では抑制因子が勝ち、新しい山は育たない。抑制因子が届かなくなるほど離れた場所では、また別の山が育てる</li>
+  </ol>
+  <p>こうして山は互いに一定の距離を空けて並びます。この仕組みを「局所活性化・長距離抑制」（近くでは活性化、遠くでは抑制）と呼びます。山の間隔は、2節の拡散長でいえば「活性因子が届く距離」と「抑制因子が届く距離」の間の大きさになり、反応の速さと2つの拡散係数で決まります。最初のゆらぎの形にはほとんどよらないので、同じ条件ならいつも同じくらいの間隔の模様になります。1節で述べた「体が大きくなると縞が割り込む」現象も、縞の間が広がって抑制因子が届かない場所ができ、そこで新しい山が育つと考えれば説明できます。</p>
+  <p><strong>拡散の速さの差が本質です。</strong>活性因子と抑制因子の拡散係数が等しいと、抑制は山と同じ範囲にしか届かず、山を取り囲む「抑制の輪」ができません。この点を数学的に示したのがチューリングです。ここで、ある状態が<strong>安定</strong>であるとは、小さなゆらぎを加えてもゆらぎが消えて元の状態に戻ることをいい、ゆらぎが育って元に戻らないことを<strong>不安定</strong>といいます。また、山から次の山までの距離を<strong>波長</strong>と呼びます。チューリングは次のことを示しました。拡散がなければ（どの点も同じ濃度のままなら）安定な一様状態でも、抑制因子の拡散係数が活性因子より十分大きいと不安定になる。そのとき育つのは特定の波長のゆらぎだけである。これをチューリング不安定性と呼びます。育つ波長が決まっていることが、模様の間隔が決まっていることに対応します。</p>
+  <p>2節の疑問への答えをまとめます。拡散は単独では濃度を平らにします。しかし速さの違う2つの拡散が、自己増殖と抑制の反応と組み合わさると、逆に模様を生み出すのです。次の節では、この考え方を実際に計算できる式にします。</p>
+
+  <!-- ===================================================== -->
+  <h2 id="s4">4. Gray-Scott モデル：考え方を式にする</h2>
+  <p>3節の考え方を、計算できる式にした代表例が Gray-Scott モデルです。登場する物質は2つです。</p>
+  <ul>
+    <li><strong>V</strong>：活性因子にあたる物質</li>
+    <li><strong>U</strong>：V の材料になる物質。以下、基質と呼ぶ</li>
+  </ul>
+  <p>反応は U + 2V → 3V です。V が2つあるところに U が1つ取り込まれ、V が1つ増えます。つまり V は、U を材料に自己増殖します。</p>
+  <p><strong>抑制因子はどこにあるか。</strong>このモデルには、3節の抑制因子にあたる独立した物質がありません。代わりに「基質 U の不足」が抑制の役を果たします。V の山はその場の U を使い尽くし、U が足りない場所では V は増えられません。しかも U は V より速く拡散するので、山に向かって周囲から U が流れ込み、U の不足は山の周りの広い範囲に広がります。これが3節の「遠くでは抑制」にあたります。</p>
+  <table>
+    <thead><tr><th>3節の考え方</th><th>Gray-Scott モデルでの対応</th></tr></thead>
+    <tbody>
+      <tr><td>活性因子</td><td>V</td></tr>
+      <tr><td>抑制因子</td><td>基質 U の不足</td></tr>
+      <tr><td>活性因子は拡散が遅い</td><td>V の拡散係数 D<sub>v</sub>（サンプルでは 0.5）</td></tr>
+      <tr><td>抑制因子は拡散が速い</td><td>U の拡散係数 D<sub>u</sub>（サンプルでは 1.0）</td></tr>
+    </tbody>
+  </table>
+  <p><strong>式の組み立て。</strong>2節の u、v を、それぞれ U、V の濃度とします。濃度は単位体積あたりの物質の量（たとえば mol/L）です。式の反応項は、次の3つの決まりから組み立てられます。</p>
+  <ol>
+    <li><strong>反応の速さ（質量作用の法則）</strong>：U + 2V → 3V は、U 1個と V 2個がその場で同時に出会うと起きる。U の濃度が2倍になれば、U が V の組に出会う機会は2倍になる。V の濃度が2倍になれば、2個の V がそろう機会は 2 × 2 = 4倍になる。このように出会う頻度はそれぞれの濃度の積に比例するので、反応の速さは u × v × v = uv² に比例する。比例定数は、このあとの「単位をそろえる」で 1 にする。1回の反応で U は1個減り、V は正味 1個（3個 − 2個）増えるので、u の式には −uv²、v の式には +uv² が入る</li>
+    <li><strong>供給と流出</strong>：Gray-Scott モデルはもともと、よくかき混ぜた反応容器に液を流し込み、同じ量を流し出し続ける、という状況で考えたモデル。平面の各点がこのような容器になっていると考える。単位時間に入れ替わる液の量を容器の体積の F 倍とする（F = 流量 ÷ 容器の体積）。流れ込む液には U だけを溶かし、V は含めないという設定にする（V は容器の中の反応でだけ作られる）。流れ込む液の U の濃度を u₀ とすると、流入によって容器内の U の濃度は単位時間あたり F × u₀ 上がる。一方、容器はよく混ざっているので、流れ出す液の濃度は容器の中と同じ u であり、流出によって濃度は単位時間あたり F × u 下がる。たとえば 1 L の容器で毎分 0.1 L を入れ替えると F = 0.1 /分。中の濃度が u = 0.5 mol/L なら、毎分 0.1 L × 0.5 mol/L = 0.05 mol が出ていき、濃度は毎分 0.05 mol/L（= F × u）下がる。差し引き、U の濃度は F(u₀ − u) の速さで変わる。V は流れ込む液に含まれないので流入の項がなく、U と同じ理屈で流出の −Fv だけが残る</li>
+    <li><strong>V の分解</strong>：V は、反応に関わらない別の物質に変わって失われるとする。その速さは V の濃度に比例するとし、比例定数を k とする。これが −kv で、流出と合わせて −(F + k)v になる</li>
+  </ol>
+  <p><strong>平面での読み方。</strong>平面のモデルでは、各点から液が実際に流れ出すわけではないので、「各点が容器」はたとえです。たとえばチューリングパターンの化学実験（8節）では、反応はゲルの中で起き、ゲルの面が新しい液のたまりに接していて、そこを通して物質が出入りします。そのため F(u₀ − u) は、次のどちらとして読んでも構いません。式はまったく同じです。</p>
+  <ul>
+    <li>外部のたまりとのやりとり：u が u₀ より低ければ補われ、高ければ抜けていく</li>
+    <li>生成と消失：U が一定の速さ Fu₀ で生じ、濃度に比例する速さ Fu で、V への反応とは別の経路で消える</li>
+  </ul>
+  <p>V の −Fv も同様に、「濃度に比例して消える」と読めます。一方 −kv は、V が別の物質に変わる反応による消失です。また、U が減る原因は2つあり、反応で V に変わる分が −uv²、それ以外の消失（流出）が −Fu と、別々の項になっています。</p>
+  <p><strong>単位をそろえる。</strong>ここまでの u、v は、mol/L のような単位を持つ普通の濃度です。これを、流れ込む液の U の濃度 u₀ で割った比に置き換えます。たとえば u₀ = 0.2 mol/L なら、濃度 0.1 mol/L は 0.1 ÷ 0.2 = 0.5 になります。以下ではこの比をあらためて u、v と書きます。u = 1 は「流れ込む液と同じ濃度」、u = 0 は「U がまったくない」という意味です。</p>
+  <p>こうすると供給の項 F(u₀ − u) は F(1 − u) になります。反応の項は、比例定数を r とすると、比に置き換えたあとは r u₀² uv² の形になります。そこで時間を 1/(r u₀²) を単位として測ると、この係数が 1 になります。このとき F と k も、同じ時間の単位で測った値になります。このように量を基準の値で割って単位のない数にし、式を簡単にする操作を無次元化と呼びます。</p>
+  <p>これに2節の拡散項を足すと、式は次のとおりです。2節の形でいえば、反応項が f(u, v) = −uv² + F(1 − u)、g(u, v) = uv² − (F + k)v のモデルです。</p>
+  <div class="math">
+    <math display="block">
+      <mfrac><mrow><mo>∂</mo><mi>u</mi></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac>
+      <mo>=</mo>
+      <msub><mi>D</mi><mi>u</mi></msub><msup><mi mathvariant="normal">∇</mi><mn>2</mn></msup><mi>u</mi>
+      <mo>−</mo><mi>u</mi><msup><mi>v</mi><mn>2</mn></msup>
+      <mo>+</mo><mi>F</mi><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>u</mi><mo stretchy="false">)</mo>
+    </math>
+  </div>
+  <div class="math">
+    <math display="block">
+      <mfrac><mrow><mo>∂</mo><mi>v</mi></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac>
+      <mo>=</mo>
+      <msub><mi>D</mi><mi>v</mi></msub><msup><mi mathvariant="normal">∇</mi><mn>2</mn></msup><mi>v</mi>
+      <mo>+</mo><mi>u</mi><msup><mi>v</mi><mn>2</mn></msup>
+      <mo>−</mo><mo stretchy="false">(</mo><mi>F</mi><mo>+</mo><mi>k</mi><mo stretchy="false">)</mo><mi>v</mi>
+    </math>
+  </div>
+  <p><strong>u と v がとる値の範囲。</strong>式が u を 0〜1 の範囲に、v を 0 以上に保つことを確かめます。最初はどの点でも 0 ≤ u ≤ 1、v ≥ 0 だとします（サンプルの初期値はこれを満たします）。そのうえで、どこかの点の u が初めて 1 に達した瞬間を考えます。その点では、u の式の右辺の各部分は次のようになります。</p>
+  <ul>
+    <li>拡散以外の項：u = 1 を代入すると −1 × v² + F(1 − 1) = −v² で、F や v の値によらず 0 以下</li>
+    <li>拡散項：その瞬間、ほかの点はすべて 1 以下なので、その点の値は周りの平均以上である。2節で見たように ∇²u は「周りの平均 − その点の値」に比例するので、D<sub>u</sub>∇²u ≤ 0</li>
+  </ul>
+  <p>両方を足しても 0 以下なので、u はその点で 1 から上には増えられません。同じように、u が初めて 0 に達した点では、拡散以外の項は −0 × v² + F(1 − 0) = F &gt; 0、拡散項は 0 以上（その点の値は周りの平均以下）なので、u は減れません。v が初めて 0 に達した点でも、拡散以外の項は u × 0² − (F + k) × 0 = 0、拡散項は 0 以上なので、v は減れません。したがって u は 0〜1 の範囲に収まり、v は 0 以上を保ちます。</p>
+  <p>v の上限は、拡散を除いた2本の式を足すと分かります。uv² が打ち消し合い、u + v = 1 のとき u + v の変化は F(1 − u) − (F + k)v = Fv − (F + k)v = −kv ≤ 0 です。よって、最初に u + v ≤ 1 であれば、u + v は 1 を超えず、v も 1 以下です。拡散を含めると U と V の拡散係数が違うのでこの議論は厳密ではありませんが、サンプルの計算では v は最大でも 0.4 程度です。</p>
+  <p>各項を3節の言葉で読むと次のとおりです。</p>
+  <table>
+    <thead><tr><th>項</th><th>何をしているか</th><th>3節の言葉では</th></tr></thead>
+    <tbody>
+      <tr><td class="term"><math><msub><mi>D</mi><mi>u</mi></msub><msup><mi mathvariant="normal">∇</mi><mn>2</mn></msup><mi>u</mi></math></td><td>U の拡散</td><td>抑制（U の不足）が速く広がる</td></tr>
+      <tr><td class="term"><math><msub><mi>D</mi><mi>v</mi></msub><msup><mi mathvariant="normal">∇</mi><mn>2</mn></msup><mi>v</mi></math></td><td>V の拡散</td><td>活性因子はゆっくり広がる</td></tr>
+      <tr><td class="term"><math><mi>u</mi><msup><mi>v</mi><mn>2</mn></msup></math></td><td>U が V に変わる反応。u の式では引かれ、v の式では足される</td><td>活性因子の自己増殖。同時に基質を消費して抑制を生む</td></tr>
+      <tr><td class="term"><math><mi>F</mi><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>u</mi><mo stretchy="false">)</mo></math></td><td>外から U を補給する。u が 1 に近いほど補給は減る</td><td>抑制を弱める（材料が戻ってくる）</td></tr>
+      <tr><td class="term"><math><mo stretchy="false">(</mo><mi>F</mi><mo>+</mo><mi>k</mi><mo stretchy="false">)</mo><mi>v</mi></math></td><td>V を取り除く</td><td>活性因子の消滅。k が大きいほど V は生き残りにくい</td></tr>
+    </tbody>
+  </table>
+  <p>F を供給率、k を除去率と呼びます。この2つが6節の主役です。</p>
+  <p><strong>種が必要な理由。</strong>V がまったくない状態 u = 1、v = 0 では、式の右辺がすべて 0 になるので何も変化しません。少しだけ V を加えても、自己増殖 uv² は v の2乗に比例するので、v が小さいうちは消滅 (F+k)v に負けて消えます。u ≈ 1 のとき両者が等しくなるのは v = F + k のときなので、v がおよそ F + k（サンプルで使う値では 0.07〜0.15 程度）より小さい V は増えられません。そのため模様を作るには、ある程度の濃度の V をまとめて置く必要があります。これを種と呼びます。サンプルの「初期値」は、種の置き方を選ぶ設定です。</p>
+  <p><strong>3節との違いの補足。</strong>3節のチューリング不安定性は、一様状態がごく小さなゆらぎで崩れる現象でした。Gray-Scott モデルの u = 1、v = 0 は、このような小さなゆらぎには安定です。模様は、ある大きさを持った種から育ちます。それでも、育った模様が一定の間隔で並ぶ理由は、3節と同じ局所活性化・長距離抑制です。</p>
+  <p>この式は紙と鉛筆では解けないので、次の節で計算機を使って近似的に解きます。</p>
+
+  <!-- ===================================================== -->
+  <h2 id="s5">5. 計算機で解く</h2>
+  <p>4節の式を、空間と時間を細かく区切って近似的に計算します。サンプルの方法は次のとおりです。</p>
+  <ol>
+    <li><strong>空間を区切る</strong>：平面を 256×256 のマス目に分け、1マスをセルと呼ぶ。各セルが u と v の値を1つずつ持つ</li>
+    <li><strong>ラプラシアンを近似する</strong>：2節で見たように ∇²c は「周りの平均 − その点の値」に比例するので、周囲8セルの重み付き平均から自分の値を引いて求める。重みは上下左右が 0.2、斜めが 0.05（合計 1）で、そこから自分の値を引く。斜めも入れると、模様が縦横の方向に偏りにくい。2節と同じテイラー展開で計算すると、この量は 0.3h²∇²c にあたる。サンプルではセルの間隔を h = 1 とし、係数 0.3 は拡散係数の値に含めている。そのためサンプルの Du、Dv は、2節の D に 1/0.3 を掛けた値に相当する</li>
+    <li><strong>時間を進める</strong>：式の右辺に時間刻み dt を掛けて、今の値に足す（前進オイラー法）。この更新1回を1ステップと呼ぶ。更新中に書き換えた値を読まないよう、書き込み用の配列をもう一組用意し、ステップごとに入れ替える</li>
+    <li><strong>端をつなぐ</strong>：右端のセルの右隣は左端のセル、上端の上隣は下端のセルとする（周期境界）。画面の端で模様が不自然に止まらない</li>
+    <li><strong>描く</strong>：各セルの v を色に変えて canvas に描く。v はおおむね 0〜0.4 なので、2.5倍してから色に対応させる。画面を1回描き直す単位を1フレームと呼び、1フレームの間に「速度」で指定した回数（初期値 10）のステップを計算する</li>
+  </ol>
+  <p><strong>時間刻みの上限。</strong>dt を大きくすると計算は速く進みますが、大きすぎると拡散の計算が行き過ぎて、隣り合うセルの値が交互に振動しながら発散します。最も起きやすいのは、値が +a と −a で市松模様に並んだ場合です。このとき中心の値 a に対して、上下左右の4セルは −a、斜めの4セルは +a なので、近似したラプラシアンは 0.2 × 4 × (−a) + 0.05 × 4 × a − a = −1.6a です。サンプルでの拡散係数の値を D として拡散だけを考えると、1ステップ後の値は a + dt × D × (−1.6a) = (1 − 1.6 D dt) a になります。この倍率 1 − 1.6 D dt の絶対値が 1 を超えると、ステップごとに振れ幅が大きくなって発散します。したがって安定の条件は D × dt ≤ 1.25 です。拡散が速い方の U で確かめると、サンプルの標準値は D<sub>u</sub> × dt = 1.0 で条件を満たします。スライダーは Du を 1.5、dt を 1.2 まで動かせるので、両方を大きくすると条件を超え、画面が細かくちらついたり壊れたりします。</p>
+
+  <!-- ===================================================== -->
+  <h2 id="s6">6. F と k で模様が変わる</h2>
+  <p>D<sub>u</sub>、D<sub>v</sub> を固定すると、どんな模様になるかはほぼ F と k の2つで決まります。4節の言葉でいえば、F は基質 U の補給の強さ、k は活性因子 V の消えやすさです。</p>
+  <p><strong>k だけを変える実験。</strong>F = 0.035 に固定し、k だけを変えて 6000 ステップ計算しました（128×128 セル、8か所に種）。v が 0.2 を超える領域を、つながっている部分ごとに数えています。</p>
+  <table>
+    <thead><tr><th>k</th><th>結果</th><th>V の領域</th></tr></thead>
+    <tbody>
+      <tr><td class="num">0.052</td><td>全面で V が一様に残り、模様にならない</td><td>全面（v ≈ 0.28）</td></tr>
+      <tr><td class="num">0.059</td><td>網目状につながった縞</td><td>1つにつながり、面積の 47%</td></tr>
+      <tr><td class="num">0.062</td><td>離れた斑点</td><td>20個に分かれ、面積の 34%</td></tr>
+      <tr><td class="num">0.065</td><td>V が消える</td><td>なし</td></tr>
+    </tbody>
+  </table>
+  <p>k が小さいと V は消えにくく、基質が少ない場所でも生き残れるので、抑制が効かず全面に広がります。k を大きくすると V は基質の豊富な場所でしか維持できなくなり、抑制（基質の不足）に囲まれた狭い領域に分かれます。その結果、つながった縞から離れた斑点へ移り、さらに大きくすると全滅します。k を 0.003 変えるだけで模様の種類が変わることに注意してください。</p>
+  <p><strong>サンプルのプリセット。</strong>代表的な模様が出る F と k の組です。どれも Du = 1.0、Dv = 0.5、dt = 1.0 が前提です。</p>
+  <table>
+    <thead><tr><th>プリセット</th><th>F</th><th>k</th><th>模様が消えた初期値</th></tr></thead>
+    <tbody>
+      <tr><td>斑点（分裂）</td><td class="num">0.0367</td><td class="num">0.0649</td><td>横線</td></tr>
+      <tr><td>斑点（安定）</td><td class="num">0.030</td><td class="num">0.062</td><td>横線</td></tr>
+      <tr><td>サンゴ</td><td class="num">0.0545</td><td class="num">0.062</td><td>なし</td></tr>
+      <tr><td>迷路・しま</td><td class="num">0.029</td><td class="num">0.057</td><td>なし</td></tr>
+      <tr><td>穴あき</td><td class="num">0.039</td><td class="num">0.058</td><td>なし</td></tr>
+      <tr><td>ミミズ</td><td class="num">0.078</td><td class="num">0.061</td><td>なし</td></tr>
+      <tr><td>波（カオス）</td><td class="num">0.018</td><td class="num">0.051</td><td>なし</td></tr>
+      <tr><td>泡</td><td class="num">0.098</td><td class="num">0.0555</td><td>なし</td></tr>
+    </tbody>
+  </table>
+  <p>「模様が消えた初期値」は、サンプルの4種類の初期値（中央に四角、ランダムな四角、まだらノイズ、横線）で 2000 ステップ計算し、v が 0.1 を超えるセルが1つも残らなかったものです。ただし「中央に四角」は、斑点の2種・サンゴ・ミミズ・泡では、2000 ステップの時点でまだ画面の 1〜6% しか広がっていません。斑点の2種で横線から模様が育たない理由は、この資料では扱いません。</p>
+  <p><strong>これまでの考え方で説明できる観察。</strong>サンプルと同じ計算で、次のことが確かめられます。</p>
+  <ul>
+    <li><strong>拡散係数を等しくすると模様は消える</strong>：斑点（分裂）の設定で Dv を 0.5 から 0.8、1.0 に上げると、どちらも V が全滅した。迷路・しまの設定でも Dv = 1.0 で全滅した。3節で述べた「抑制因子は活性因子より速く拡散しなければならない」ことの確認になる</li>
+    <li><strong>細かいノイズからは模様が育たない</strong>：セルごとにばらばらな乱数を初期値にすると、多くの設定で V が全滅した。隣り合うセルどうしの山と谷は拡散ですぐにならされ、V が自己増殖できる濃度（4節の「種が必要な理由」）に届く前に消えるため。サンプルの「まだらノイズ」は、数セル四方のブロック単位で種を置いてこれを避けている</li>
+    <li><strong>薄い種は育たない</strong>：F が大きいミミズや泡の設定では、種の v が 0.25 だと消え、0.5 にすると育った。4節で見たように、種の v はおよそ F + k を超えなければ増えられない。ミミズ（F + k = 0.139）や泡（0.1535）ではこの値が大きいうえ、種は拡散で周りに薄まるので、v = 0.25 では足りなかったと考えられる</li>
+  </ul>
+
+  <!-- ===================================================== -->
+  <h2 id="s7">7. サンプルで確かめる</h2>
+  <p><a href="index.html">index.html</a> をブラウザで開くだけで動きます。ビルドやサーバーは要りません。画面の色は、各セルの活性因子 V の濃度 v を表しています。</p>
+  <table>
+    <thead><tr><th>操作</th><th>内容</th></tr></thead>
+    <tbody>
+      <tr><td>プリセット</td><td>F と k を6節の表の値にし、Du・Dv・dt を標準値に戻す</td></tr>
+      <tr><td>パラメータのスライダー</td><td>F、k、Du、Dv、dt、1フレームあたりのステップ数（速度）。動作中に変えると、今の模様から続きが計算される</td></tr>
+      <tr><td>初期値</td><td>種の置き方。中央に四角、ランダムな四角、全体にまだらノイズ、横線、空。四角の数・大きさも変えられる</td></tr>
+      <tr><td>マウス</td><td>ドラッグした場所に種を置く。Shift + ドラッグで V を消す</td></tr>
+      <tr><td>ボタン</td><td>停止・再生、1フレーム進める、初期化（種を置き直す）</td></tr>
+    </tbody>
+  </table>
+  <p>各節の内容は、次の操作で確かめられます。</p>
+  <ul class="check">
+    <li>3節：Dv を Du と同じ 1.0 にして初期化し、模様が育たないことを確かめる</li>
+    <li>3節：動作中にプリセットを切り替え、模様の間隔が新しい条件に合わせて組み替わる様子を見る</li>
+    <li>4節：「空」から始め、ブラシ半径を 1 と 6 にして種を描き比べ、種の大きさで育つかどうかが変わるかを見る</li>
+    <li>5節：Du を 1.5、dt を 1.2 にして、計算が壊れる様子を見る</li>
+    <li>6節：F を 0.035 にし、k を 0.052、0.059、0.062、0.065 と変えて、表と同じ変化が起きるか見る</li>
+  </ul>
+
+  <!-- ===================================================== -->
+  <h2 id="s8">8. 研究の歴史</h2>
+  <p>3節の考え方が先に理論として生まれ、4節のような具体的なモデルと、化学反応・生物での観察によって裏づけられてきました。</p>
+  <table>
+    <thead><tr><th>年</th><th>出来事</th><th>本文との対応</th></tr></thead>
+    <tbody>
+      <tr><td>1952</td><td>チューリングが論文「The Chemical Basis of Morphogenesis」で、反応と拡散だけで一様状態が不安定になり模様が生まれることを示した</td><td>3節・チューリング不安定性</td></tr>
+      <tr><td>1972</td><td>A. Gierer と H. Meinhardt が、活性因子と抑制因子による「局所活性化・長距離抑制」として整理した</td><td>3節の考え方</td></tr>
+      <tr><td>1983〜84</td><td>P. Gray と S. K. Scott が、自己触媒反応 U + 2V → 3V のモデルを発表した</td><td>4節のモデル</td></tr>
+      <tr><td>1990</td><td>V. Castets らが CIMA 反応という化学反応で、初めて実験的にチューリングパターンを観察した</td><td>理論の化学的な実証</td></tr>
+      <tr><td>1993</td><td>J. E. Pearson が Gray-Scott モデルで F と k を広く変えて計算し、斑点・縞・分裂する斑点などを分類した</td><td>6節の F・k と模様</td></tr>
+      <tr><td>1995</td><td>近藤滋・浅井礼子が、タテジマキンチャクダイの縞が成長とともに組み替わる様子が反応拡散の計算と一致することを示した</td><td>1節の縞の割り込み、生物での実証</td></tr>
+    </tbody>
+  </table>
+
+  <!-- ===================================================== -->
+  <h2 id="s9">9. 参考文献</h2>
+  <p>以下は記憶にもとづく書誌情報で、今回は原文を開いて確かめていません。引用するときは原文で確認してください。</p>
+  <ul>
+    <li>A. M. Turing, "The Chemical Basis of Morphogenesis", <em>Philosophical Transactions of the Royal Society of London B</em>, 237, 1952.</li>
+    <li>A. Gierer, H. Meinhardt, "A theory of biological pattern formation", <em>Kybernetik</em>, 12, 1972.</li>
+    <li>P. Gray, S. K. Scott, 自己触媒反応の研究, <em>Chemical Engineering Science</em>, 1983〜1984.</li>
+    <li>V. Castets, E. Dulos, J. Boissonade, P. De Kepper, "Experimental evidence of a sustained standing Turing-type nonequilibrium chemical pattern", <em>Physical Review Letters</em>, 64, 1990.</li>
+    <li>J. E. Pearson, "Complex Patterns in a Simple System", <em>Science</em>, 261, 1993.</li>
+    <li>S. Kondo, R. Asai, "A reaction-diffusion wave on the skin of the marine angelfish <em>Pomacanthus</em>", <em>Nature</em>, 376, 1995.</li>
+    <li>Karl Sims, "Reaction-Diffusion Tutorial"（Web 記事）。サンプルの Du = 1.0、Dv = 0.5 と 3×3 ラプラシアンの重みは、この記事でよく知られた設定。</li>
+  </ul>
+</main>
+
+<script>
+  // 図②の濃度の曲線（ガウス形）を描く
+  function curve(h, s) {
+    const base = 230, mid = 570, pts = [];
+    for (let i = 0; i <= 80; i++) {
+      const x = 410 + i * 4;
+      const y = base - h * Math.exp(-(((x - mid) / s) ** 2) / 2);
+      pts.push(x + ',' + y.toFixed(1));
+    }
+    return 'M' + pts.join(' L');
+  }
+  document.getElementById('curve-inh').setAttribute('d', curve(50, 70)); // 抑制因子：広く浅い
+  document.getElementById('curve-act').setAttribute('d', curve(130, 18)); // 活性因子：狭く高い
+</script>
+</body>
+</html>

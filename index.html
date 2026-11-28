@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>チューリングパターン（Gray-Scott モデル）</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, sans-serif;
+      background: #111;
+      color: #ddd;
+      display: flex;
+      gap: 20px;
+      padding: 20px;
+      flex-wrap: wrap;
+    }
+    #view {
+      width: 512px;
+      height: 512px;
+      background: #000;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    #panel {
+      width: 320px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    fieldset { border: 1px solid #444; padding: 8px 10px; }
+    legend { color: #aaa; font-size: 13px; }
+    label {
+      display: grid;
+      grid-template-columns: 90px 1fr 60px;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      margin: 4px 0;
+    }
+    label output { text-align: right; font-variant-numeric: tabular-nums; }
+    select, button { font-size: 13px; padding: 4px 8px; }
+    .buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+    .note { font-size: 12px; color: #888; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <canvas id="view" width="256" height="256"></canvas>
+
+  <div id="panel">
+    <h1>Gray-Scott 反応拡散</h1>
+    <div class="note"><a href="explanation.html" style="color:#8ab8ff">しくみの解説を読む</a></div>
+
+    <div class="buttons">
+      <button id="btnRun">停止</button>
+      <button id="btnStep">1フレーム進める</button>
+      <button id="btnReset">初期化</button>
+    </div>
+    <div class="note" id="status"></div>
+
+    <fieldset>
+      <legend>プリセット</legend>
+      <select id="preset"></select>
+    </fieldset>
+
+    <fieldset>
+      <legend>パラメータ</legend>
+      <label>F（供給率）<input type="range" id="F" min="0" max="0.1" step="0.0001"><output></output></label>
+      <label>k（除去率）<input type="range" id="k" min="0.03" max="0.075" step="0.0001"><output></output></label>
+      <label>Du（U拡散）<input type="range" id="Du" min="0.1" max="1.5" step="0.01"><output></output></label>
+      <label>Dv（V拡散）<input type="range" id="Dv" min="0.05" max="1.0" step="0.01"><output></output></label>
+      <label>dt<input type="range" id="dt" min="0.1" max="1.2" step="0.05"><output></output></label>
+      <label>速度（回/フレーム）<input type="range" id="steps" min="1" max="40" step="1"><output></output></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>初期値</legend>
+      <label>パターン
+        <select id="initType" style="grid-column: span 2">
+          <option value="center">中央に四角</option>
+          <option value="spots">ランダムな四角</option>
+          <option value="noise">全体にまだらノイズ</option>
+          <option value="line">横線</option>
+          <option value="empty">空（マウスで描く）</option>
+        </select>
+      </label>
+      <label>四角の数<input type="range" id="spotCount" min="1" max="100" step="1"><output></output></label>
+      <label>四角の大きさ<input type="range" id="spotSize" min="2" max="60" step="1"><output></output></label>
+      <label>ノイズ量<input type="range" id="noise" min="0" max="0.5" step="0.01"><output></output></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>表示・操作</legend>
+      <label>色
+        <select id="colorMap" style="grid-column: span 2">
+          <option value="ocean">オーシャン</option>
+          <option value="fire">ファイア</option>
+          <option value="gray">グレー</option>
+          <option value="zebra">しま（白黒反転）</option>
+        </select>
+      </label>
+      <label>ブラシ半径<input type="range" id="brush" min="1" max="30" step="1"><output></output></label>
+    </fieldset>
+
+    <div class="note">
+      キャンバスをドラッグすると V を書き込めます（Shift+ドラッグで消す）。<br>
+      パラメータを変えても状態は保たれます。最初からやり直すときは「初期化」を押してください。
+    </div>
+  </div>
+
+  <script src="main.js"></script>
+</body>
+</html>
