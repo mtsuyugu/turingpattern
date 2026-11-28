@@ -22,5 +22,7 @@
 | ファイル | 内容 |
 | --- | --- |
 | `index.html` | 画面（キャンバスと操作パネル） |
-| `main.js` | シミュレーションと描画 |
+| `sim.js` | Gray-Scott モデルの計算（DOM を使わない。Node でも `require('./sim.js')` で使える） |
+| `render.js` | 濃度の配列を Canvas に描く |
+| `main.js` | スライダー・ボタン・マウスと、計算・描画をつなぐ |
 | `explanation.html` | 解説 |
