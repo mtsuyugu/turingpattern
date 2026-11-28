@@ -156,4 +156,4 @@
   } else {
     root.GrayScott = api;
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this);
+})(globalThis);
