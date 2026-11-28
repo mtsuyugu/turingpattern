@@ -65,6 +65,8 @@ presetSelect.addEventListener('change', () => {
   // プリセットは標準の拡散係数・dt を前提にしているので一緒に戻す
   Object.assign(model, PRESETS[presetSelect.value], STANDARD);
   syncSliders();
+  // 前の模様を引き継がず、新しい条件で最初から育てる
+  reset();
 });
 
 // ---- スライダー ----
