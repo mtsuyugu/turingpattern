@@ -7,10 +7,14 @@
   <!--
     defer：HTML の読み込みと並行してダウンロードし、HTML を読み終えてから書いた順に実行する。
     ES モジュール（type="module"）は file:// で開くと読み込めないので、通常のスクリプトにしている。
+
+    ?v= は版の番号。ブラウザは URL ごとにキャッシュするので、番号を変えると新しい JS を必ず読み込む。
+    これがないと、HTML だけ新しく JS は古いキャッシュ、という食い違いが起きることがある。
+    JS を変えたら 3 つとも番号を 1 つ上げること。
   -->
-  <script defer src="sim.js"></script>
-  <script defer src="render.js"></script>
-  <script defer src="main.js"></script>
+  <script defer src="sim.js?v=2"></script>
+  <script defer src="render.js?v=2"></script>
+  <script defer src="main.js?v=2"></script>
   <style>
     body {
       margin: 0;
