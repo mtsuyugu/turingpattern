@@ -16,15 +16,16 @@ const PRESETS = {
   '泡':             { F: 0.098,  k: 0.0555 },
 };
 const DEFAULT_PRESET = '迷路・しま'; // 開いたときに選ばれているプリセット
-const STANDARD = { Du: 1.0, Dv: 0.5, dt: 1.0 }; // プリセットが前提にしている値
+// プリセットが前提にしている、F・k 以外のモデルのパラメータの値
+const STANDARD = {
+  Du: 1.0, Dv: 0.5, dt: 1.0,
+  // 拡散の方向性 ε（正：横方向に拡散しやすい、負：縦方向）。U と V で別々に持つ。0 は方向の区別なし
+  anisoU: 0, anisoV: 0,
+};
 
 // ---- 設定値 ----
 // モデルのパラメータ（sim.step に渡す）
-const model = {
-  ...PRESETS[DEFAULT_PRESET], ...STANDARD,
-  // 拡散の方向性 ε（正：横方向に拡散しやすい、負：縦方向）。U と V で別々に持つ
-  anisoU: 0, anisoV: 0,
-};
+const model = { ...PRESETS[DEFAULT_PRESET], ...STANDARD };
 // 初期値の作り方（sim.seed に渡す。種類 type は画面の選択から読む）
 const seedOptions = { spotCount: 15, spotSize: 16, noise: 0.05 };
 // 画面の操作に関する設定
@@ -62,7 +63,7 @@ for (const name of Object.keys(PRESETS)) {
 }
 presetSelect.value = DEFAULT_PRESET;
 presetSelect.addEventListener('change', () => {
-  // プリセットは標準の拡散係数・dt を前提にしているので一緒に戻す
+  // プリセットは標準の拡散係数・dt・方向性なしを前提にしているので一緒に戻す
   Object.assign(model, PRESETS[presetSelect.value], STANDARD);
   syncSliders();
   writeHash();
