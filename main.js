@@ -30,7 +30,7 @@ let u2 = new Float32Array(N * N); // 次ステップ用（ダブルバッファ�
 let v2 = new Float32Array(N * N);
 
 const params = {
-  F: 0.0367, k: 0.0649, Du: 1.0, Dv: 0.5, dt: 1.0, steps: 10,
+  F: 0.029, k: 0.057, Du: 1.0, Dv: 0.5, dt: 1.0, steps: 10, // 初期表示は「迷路・しま」
   // 拡散の方向性 ε（正：横方向に拡散しやすい、負：縦方向）。U と V で別々に持つ
   anisoU: 0, anisoV: 0,
   spotCount: 15, spotSize: 16, noise: 0.05, brush: 6,
@@ -191,6 +191,7 @@ const presetSelect = document.getElementById('preset');
 for (const name of Object.keys(PRESETS)) {
   presetSelect.add(new Option(name, name));
 }
+presetSelect.value = '迷路・しま'; // params の初期値と合わせる
 presetSelect.addEventListener('change', () => {
   const p = PRESETS[presetSelect.value];
   // プリセットは標準の拡散係数・dt を前提にしているので一緒に戻す
