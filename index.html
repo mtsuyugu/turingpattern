@@ -71,6 +71,8 @@
       <label>Du（U拡散）<input type="range" id="Du" min="0.1" max="1.5" step="0.01"><output></output></label>
       <label>Dv（V拡散）<input type="range" id="Dv" min="0.05" max="1.0" step="0.01"><output></output></label>
       <label>dt<input type="range" id="dt" min="0.1" max="1.2" step="0.05"><output></output></label>
+      <label>U の方向性<input type="range" id="anisoU" min="-0.5" max="0.5" step="0.05"><output></output></label>
+      <label>V の方向性<input type="range" id="anisoV" min="-0.5" max="0.5" step="0.05"><output></output></label>
       <label>速度（回/フレーム）<input type="range" id="steps" min="1" max="40" step="1"><output></output></label>
     </fieldset>
 
@@ -105,6 +107,7 @@
 
     <div class="note">
       キャンバスをドラッグすると V を書き込めます（Shift+ドラッグで消す）。<br>
+      「方向性」を正にすると横方向、負にすると縦方向に拡散しやすくなります（0 で方向の区別なし）。U と V で別々に設定でき、片方だけにかけると縞の向きがそろいやすくなります。変えたあとは「初期化」で育て直してください。<br>
       パラメータを変えても状態は保たれます。最初からやり直すときは「初期化」を押してください。
     </div>
   </div>

@@ -31,6 +31,8 @@ let v2 = new Float32Array(N * N);
 
 const params = {
   F: 0.0367, k: 0.0649, Du: 1.0, Dv: 0.5, dt: 1.0, steps: 10,
+  // 拡散の方向性 ε（正：横方向に拡散しやすい、負：縦方向）。U と V で別々に持つ
+  anisoU: 0, anisoV: 0,
   spotCount: 15, spotSize: 16, noise: 0.05, brush: 6,
 };
 let running = true;
@@ -80,9 +82,15 @@ function draw() {
 }
 
 // ---- シミュレーション ----
-// ラプラシアンは 3x3 の重み付き（上下左右 0.2、斜め 0.05、中心 −1）
+// ラプラシアンは 3x3 の重み付き（左右 0.2(1+ε)、上下 0.2(1−ε)、斜め 0.05、中心 −1）。
+// ε = 0 なら方向の区別なし。ε は U と V で別々に設定できる。
+// U と V に同じ ε をかけると模様が引き伸ばされるだけだが、片方だけにかけると縞の向きがそろう。
+// 左右と上下の重みの合計は ε によらず 0.8 なので、
+// |ε| ≤ 0.5 の範囲では安定条件（D × dt ≤ 1.25）は変わらない。
 function step() {
-  const { F, k, Du, Dv, dt } = params;
+  const { F, k, Du, Dv, dt, anisoU, anisoV } = params;
+  const ux = 0.2 * (1 + anisoU), uy = 0.2 * (1 - anisoU); // U の左右・上下の重み
+  const vx = 0.2 * (1 + anisoV), vy = 0.2 * (1 - anisoV); // V の左右・上下の重み
   for (let y = 0; y < N; y++) {
     const ym = ((y - 1 + N) % N) * N;
     const y0 = y * N;
@@ -96,10 +104,10 @@ function step() {
       const vc = v[i];
 
       const lapU =
-        0.2 * (u[y0 + xm] + u[y0 + xp] + u[ym + x] + u[yp + x]) +
+        ux * (u[y0 + xm] + u[y0 + xp]) + uy * (u[ym + x] + u[yp + x]) +
         0.05 * (u[ym + xm] + u[ym + xp] + u[yp + xm] + u[yp + xp]) - uc;
       const lapV =
-        0.2 * (v[y0 + xm] + v[y0 + xp] + v[ym + x] + v[yp + x]) +
+        vx * (v[y0 + xm] + v[y0 + xp]) + vy * (v[ym + x] + v[yp + x]) +
         0.05 * (v[ym + xm] + v[ym + xp] + v[yp + xm] + v[yp + xp]) - vc;
 
       const uvv = uc * vc * vc;
@@ -191,7 +199,7 @@ presetSelect.addEventListener('change', () => {
 });
 
 // スライダーと params をつなぐ
-const sliderIds = ['F', 'k', 'Du', 'Dv', 'dt', 'steps', 'spotCount', 'spotSize', 'noise', 'brush'];
+const sliderIds = ['F', 'k', 'Du', 'Dv', 'dt', 'anisoU', 'anisoV', 'steps', 'spotCount', 'spotSize', 'noise', 'brush'];
 function formatValue(id, val) {
   if (id === 'F' || id === 'k') return val.toFixed(4);
   if (Number.isInteger(val)) return String(val);
