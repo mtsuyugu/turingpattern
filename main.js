@@ -65,6 +65,7 @@ presetSelect.addEventListener('change', () => {
   // プリセットは標準の拡散係数・dt を前提にしているので一緒に戻す
   Object.assign(model, PRESETS[presetSelect.value], STANDARD);
   syncSliders();
+  writeHash();
   // 前の模様を引き継がず、新しい条件で最初から育てる
   reset();
 });
@@ -94,6 +95,7 @@ for (const [id, target] of Object.entries(sliderTargets)) {
   input.addEventListener('input', () => {
     target[id] = parseFloat(input.value);
     input.nextElementSibling.textContent = formatValue(id, target[id]);
+    writeHash();
   });
 }
 
@@ -101,10 +103,80 @@ for (const [id, target] of Object.entries(sliderTargets)) {
 for (const id of ['initType', 'spotCount', 'spotSize', 'noise']) {
   document.getElementById(id).addEventListener('change', reset);
 }
+document.getElementById('initType').addEventListener('change', writeHash);
+
+// ---- URL のハッシュ（#F=0.029&k=0.057&...）に設定を載せる ----
+// ハッシュはページを読み込み直さずに書き換えられ、file:// で開いたときも使える。
+// 書き出す選択肢（select）の id。スライダーは sliderTargets のものをすべて書き出す
+const hashSelects = ['initType', 'colorMap'];
+
+// 今の設定をハッシュに書く。replaceState なので履歴は増えず、hashchange も起きない
+function writeHash() {
+  const params = new URLSearchParams();
+  for (const [id, target] of Object.entries(sliderTargets)) {
+    params.set(id, formatValue(id, target[id]));
+  }
+  for (const id of hashSelects) {
+    params.set(id, document.getElementById(id).value);
+  }
+  history.replaceState(null, '', '#' + params.toString());
+}
+
+// ハッシュから設定を読む。書かれていない項目は今の値のまま
+function readHash() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  for (const [id, target] of Object.entries(sliderTargets)) {
+    if (!params.has(id)) continue;
+    const val = parseFloat(params.get(id));
+    if (!Number.isFinite(val)) continue;
+    // 一度スライダーに入れて読み戻すと、範囲外の値や刻みに合わない値が丸められる
+    const input = document.getElementById(id);
+    input.value = val;
+    target[id] = parseFloat(input.value);
+  }
+  for (const id of hashSelects) {
+    if (!params.has(id)) continue;
+    const select = document.getElementById(id);
+    const val = params.get(id);
+    // 存在しない選択肢の名前は無視する
+    if ([...select.options].some((o) => o.value === val)) select.value = val;
+  }
+  renderer.setColorMap(document.getElementById('colorMap').value);
+  // F・k がどれかのプリセットと一致すれば、プリセットの表示もそれに合わせる
+  for (const [name, p] of Object.entries(PRESETS)) {
+    if (p.F === model.F && p.k === model.k) presetSelect.value = name;
+  }
+  syncSliders();
+}
+
+// 「設定の URL をコピー」ボタン：今の設定が入った URL をクリップボードに入れる
+const btnCopy = document.getElementById('btnCopy');
+btnCopy.addEventListener('click', async () => {
+  writeHash(); // 念のため最新の設定を URL に反映してから読む
+  let message;
+  try {
+    await navigator.clipboard.writeText(location.href);
+    message = 'コピーしました';
+  } catch {
+    // クリップボードが使えない環境（権限がない等）では、URL を表示して手でコピーしてもらう
+    prompt('この URL をコピーしてください', location.href);
+    return;
+  }
+  // 少しのあいだボタンの文字で結果を知らせる
+  btnCopy.textContent = message;
+  setTimeout(() => { btnCopy.textContent = '設定の URL をコピー'; }, 1500);
+});
+
+// アドレスバーでハッシュを書き換えたときは、その設定で最初から育て直す
+window.addEventListener('hashchange', () => {
+  readHash();
+  reset();
+});
 
 // ---- 表示・ボタン ----
 document.getElementById('colorMap').addEventListener('change', (e) => {
   renderer.setColorMap(e.target.value);
+  writeHash();
   render();
 });
 
@@ -151,5 +223,7 @@ function loop() {
 
 // ---- 開始 ----
 syncSliders();
+readHash();
+writeHash(); // 足りない項目を埋め、表記をそろえる
 reset();
 loop();
